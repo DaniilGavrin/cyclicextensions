@@ -7,7 +7,7 @@ package ru.bytewizard.cyclicextensions.harvester;
  */
 public record ScanArea(int radius, int signedHeight) {
     public ScanArea {
-        if (radius < 0 || radius > 32 || signedHeight < -64 || signedHeight > 64) {
+        if (radius < 0 || radius > 12 || signedHeight < -16 || signedHeight > 16) {
             throw new IllegalArgumentException("Invalid harvester dimensions");
         }
     }

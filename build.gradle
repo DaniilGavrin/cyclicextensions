@@ -155,11 +155,14 @@ idea {
     }
 }
 
- // Dependency-free traversal regression test; runs as part of Gradle check/build.
+// Dependency-free traversal regression test; runs as part of Gradle check/build.
 tasks.register('verifyHarvesterScan', JavaExec) {
     dependsOn tasks.named('testClasses')
     classpath = sourceSets.test.runtimeClasspath
     mainClass = 'ru.bytewizard.cyclicextensions.harvester.ScanAreaTest'
+    javaLauncher = javaToolchains.launcherFor {
+        languageVersion = JavaLanguageVersion.of(21)
+    }
 }
 tasks.named('check') {
     dependsOn tasks.named('verifyHarvesterScan')

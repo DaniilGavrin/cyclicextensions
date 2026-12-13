@@ -28,4 +28,19 @@ bash gradlew build
 bash gradlew runClient
 ```
 
-The current foundation does not change Cyclic's behavior yet. Planned Harvester changes include bounded per-tick scanning, cached scan state, crop indexing, configurable work areas and an adaptive server-tick budget. Existing energy rules, block IDs, UI and save compatibility must be preserved. Dedicated-server and client testing are required before release.
+## Harvester optimization (experimental)
+
+The server-side mixin replaces only the scan/work section after stock redstone and energy checks. Coordinates are calculated on demand in the same order as FLIB 0.2.9. The original crop handling and per-success energy cost remain in place. Unloaded targets are skipped. Existing radius, height, block IDs, GUI and cursor NBT are unchanged.
+
+World config: `serverconfig/cyclicextensions-server.toml`
+
+```toml
+[harvester]
+enabled = true
+checksPerTick = 128
+harvestsPerTick = 8
+```
+
+Set `enabled = false` to restore the stock scanner. For a baseline with optimized traversal but stock throughput, set both limits to 1. Each machine has its own limits; a shared/adaptive MSPT budget, expanded working area and crop index are not implemented yet. Neighboring chunks must already be loaded. Larger harvest limits may increase item entity counts, so benchmark with collection enabled.
+
+`gradlew build` includes the scan order regression test. In-game mixin, crop compatibility, power consumption, world reload and server performance still require validation.

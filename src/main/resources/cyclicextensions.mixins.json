@@ -4,9 +4,9 @@
   "package": "ru.bytewizard.cyclicextensions.mixin",
   "compatibilityLevel": "JAVA_21",
   "mixins": [
+    "TileHarvesterMixin"
   ],
-  "client": [
-  ],
+  "client": [],
   "injectors": {
     "defaultRequire": 1
   },

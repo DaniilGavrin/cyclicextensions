@@ -5,8 +5,8 @@ import com.lothrazar.cyclic.block.crafter.TileCrafter;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.CraftingInput;
 import net.minecraft.world.item.crafting.CraftingRecipe;
-import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.item.crafting.RecipeHolder;
+import net.neoforged.neoforge.items.IItemHandler;
 import net.neoforged.neoforge.items.ItemStackHandler;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -63,41 +63,56 @@ public abstract class TileCrafterMixin {
         ArrayList<ItemStack> stacks = new ArrayList<>(9);
         for (int i=0;i<9;i++) stacks.add(gridCap.getStackInSlot(i).copy());
         // Keep recipes with container/tool remainders on original timing.
-        cyclicextensions$fast = cyclicextensions$recipe.value().getRemainingItems(CraftingInput.of(3,3,stacks))
-            .stream().allMatch(ItemStack::isEmpty);
+        cyclicextensions$fast = !cyclicextensions$recipe.value().isSpecial()
+            && cyclicextensions$recipe.value().getIngredients().stream().anyMatch(ingredient -> !ingredient.isEmpty())
+            && cyclicextensions$recipe.value().getRemainingItems(CraftingInput.of(3,3,stacks))
+                .stream().allMatch(ItemStack::isEmpty);
     }
     @ModifyConstant(method = "serverTick()V", constant = @Constant(intValue = 40), remap = false)
     private int cyclicextensions$interval(int original) {
         return cyclicextensions$batch && cyclicextensions$fast ? HarvesterConfig.CRAFT_INTERVAL.get() : original;
     }
 
-    @Inject(method = "doCraft", at = @At("HEAD"), cancellable = true, remap = false)
-    private void cyclicextensions$consumeRecipe(RecipeHolder<CraftingRecipe> recipe, CallbackInfoReturnable<Boolean> cir) {
-        if (!cyclicextensions$batch || !cyclicextensions$fast) return;
-        // Plan exact per-slot debits before mutating anything. Stock rollback
-        // copies entire original stacks and can duplicate on a failed craft.
-        int slots = inputHandler.getSlots();
-        int[] debit = new int[slots];
-        for (Ingredient ingredient : recipe.value().getIngredients()) {
-            if (ingredient.isEmpty()) continue;
+    @Unique private int[] cyclicextensions$plan(IItemHandler input) {
+        int[] debit = new int[input.getSlots()];
+        // The exact template was matched to the recipe this tick. Consume
+        // one matching item per occupied template cell, not empty cells,
+        // and account for all prior debits before reserving another item.
+        for (int i=0;i<gridCap.getSlots();i++) {
+            ItemStack template = gridCap.getStackInSlot(i);
+            if (template.isEmpty()) continue;
             boolean found = false;
-            for (int slot=0;slot<slots;slot++) {
-                ItemStack stack = inputHandler.getStackInSlot(slot);
-                if (stack.getCount() > debit[slot] && ingredient.test(stack)) {
+            for (int slot=0;slot<debit.length;slot++) {
+                ItemStack stack = input.getStackInSlot(slot);
+                if (stack.getCount() > debit[slot] && ItemStack.isSameItemSameComponents(template,stack)) {
                     debit[slot]++;
                     found = true;
                     break;
                 }
             }
-            if (!found) { cir.setReturnValue(false); return; }
+            if (!found) return null;
         }
-        for (int i=0;i<slots;i++) {
-            if (debit[i] > 0 && inputHandler.extractItem(i,debit[i],true).getCount() != debit[i]) {
-                cir.setReturnValue(false); return;
-            }
+        for (int i=0;i<debit.length;i++) {
+            if (debit[i] > 0 && input.extractItem(i,debit[i],true).getCount() != debit[i]) return null;
         }
+        return debit;
+    }
+
+    @Inject(method = "checkInput", at = @At("HEAD"), cancellable = true, remap = false)
+    private void cyclicextensions$checkExactInput(IItemHandler input, CallbackInfoReturnable<Boolean> cir) {
+        if (cyclicextensions$batch && cyclicextensions$fast)
+            cir.setReturnValue(cyclicextensions$plan(input) != null);
+    }
+
+    @Inject(method = "doCraft", at = @At("HEAD"), cancellable = true, remap = false)
+    private void cyclicextensions$consumeRecipe(RecipeHolder<CraftingRecipe> recipe, CallbackInfoReturnable<Boolean> cir) {
+        if (!cyclicextensions$batch || !cyclicextensions$fast) return;
+        // Never start a partial craft: stock rollback copies entire original
+        // stacks, which can duplicate when a later ingredient is missing.
+        int[] debit = cyclicextensions$plan(inputHandler);
+        if (debit == null) { cir.setReturnValue(false); return; }
         // This is the crafter's own ordinary ItemStackHandler on the server thread.
-        for (int i=0;i<slots;i++) if (debit[i]>0) inputHandler.extractItem(i,debit[i],false);
+        for (int i=0;i<debit.length;i++) if (debit[i]>0) inputHandler.extractItem(i,debit[i],false);
         cyclicextensions$crafted = true;
         ((TileCrafter)(Object)this).setChanged();
         cir.setReturnValue(true);

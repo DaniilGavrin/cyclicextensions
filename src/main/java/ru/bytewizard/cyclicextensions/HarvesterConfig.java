@@ -8,6 +8,13 @@ public final class HarvesterConfig {
     public static final ModConfigSpec.IntValue CHECKS_PER_TICK;
     public static final ModConfigSpec.IntValue HARVESTS_PER_TICK;
 
+    public static final ModConfigSpec.IntValue EXTRACTION_RATE;
+    public static final ModConfigSpec.IntValue TRANSFER_RATE;
+    public static final ModConfigSpec.IntValue BUFFER_SLOTS;
+    public static final ModConfigSpec.BooleanValue CRAFTER_ENABLED;
+    public static final ModConfigSpec.IntValue CRAFT_INTERVAL;
+    public static final ModConfigSpec.IntValue CRAFTS_PER_TICK;
+
     static {
         ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
         builder.push("harvester");
@@ -17,6 +24,22 @@ public final class HarvesterConfig {
                 .defineInRange("checksPerTick", 128, 1, 512);
         HARVESTS_PER_TICK = builder.comment("Maximum successful harvests per active harvester per tick. Energy is charged separately for each.")
                 .defineInRange("harvestsPerTick", 8, 1, 64);
+        builder.pop();
+        builder.push("itemPipes");
+        EXTRACTION_RATE = builder.comment("Maximum items pulled per extraction face per tick.")
+                .defineInRange("extractionRate", 512, 1, 4096);
+        TRANSFER_RATE = builder.comment("Maximum items forwarded per output face per tick, shared by all incoming buffers.")
+                .defineInRange("transferRate", 512, 1, 4096);
+        BUFFER_SLOTS = builder.comment("Normal-sized stack slots per face. Occupied slots are never discarded when reducing this value.")
+                .defineInRange("bufferSlots", 16, 1, 64);
+        builder.pop();
+        builder.push("crafter");
+        CRAFTER_ENABLED = builder.comment("Accelerate ordinary recipes with no crafting remainders. False restores stock timing.")
+                .define("enabled", true);
+        CRAFT_INTERVAL = builder.comment("Ticks between crafts for supported recipes; stock is 40.")
+                .defineInRange("intervalTicks", 1, 1, 40);
+        CRAFTS_PER_TICK = builder.comment("Maximum crafts per tick when intervalTicks is 1. Energy is charged per craft.")
+                .defineInRange("craftsPerTick", 8, 1, 64);
         builder.pop();
         SPEC = builder.build();
     }

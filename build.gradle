@@ -167,3 +167,11 @@ tasks.register('verifyHarvesterScan', JavaExec) {
 tasks.named('check') {
     dependsOn tasks.named('verifyHarvesterScan')
 }
+
+tasks.register('verifyPipeTransfer', JavaExec) {
+    dependsOn tasks.named('testClasses')
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'ru.bytewizard.cyclicextensions.pipes.SafeTransferTest'
+    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
+}
+tasks.named('check') { dependsOn tasks.named('verifyPipeTransfer') }

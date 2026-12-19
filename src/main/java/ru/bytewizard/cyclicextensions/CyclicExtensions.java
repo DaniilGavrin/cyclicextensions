@@ -13,6 +13,7 @@ public final class CyclicExtensions {
 
     public CyclicExtensions(ModContainer container) {
         container.registerConfig(ModConfig.Type.SERVER, HarvesterConfig.SPEC);
+        ru.bytewizard.cyclicextensions.pipes.PipeMetrics.register();
         LOGGER.info("Cyclic Extensions loaded");
     }
 }

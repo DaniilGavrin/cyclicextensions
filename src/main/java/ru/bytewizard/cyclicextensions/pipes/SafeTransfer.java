@@ -8,6 +8,8 @@ public final class SafeTransfer {
     private SafeTransfer() {}
     public interface Port<S> {
         int slots();
+        default boolean stableSource() { return false; }
+        default int next(int start, boolean input) { return start; }
         S extract(int slot, int amount, boolean simulate);
         S insert(int slot, S stack, boolean simulate);
     }
@@ -18,7 +20,7 @@ public final class SafeTransfer {
         boolean same(S a, S b);
     }
     private static <S> S insertAll(Port<S> target, S stack, Stacks<S> ops, boolean simulate) {
-        for (int i = 0; i < target.slots() && ops.count(stack) > 0; i++) {
+        for (int i = target.next(0, true); ops.count(stack) > 0 && i < target.slots(); i = target.next(i + 1, true)) {
             stack = target.insert(i, stack, simulate);
         }
         return stack;
@@ -32,16 +34,24 @@ public final class SafeTransfer {
                                Predicate<S> filter, Consumer<S> overflow) {
         if (source == target || budget <= 0) return 0;
         int moved = 0;
-        for (int slot = 0; slot < source.slots() && moved < budget; slot++) {
+        // Reuse a failed simulation only for identical consecutive offers from
+        // a local pipe, before any mutation, within this one destination call.
+        S refusedOffer = null;
+        for (int slot = source.next(0, false); moved < budget && slot < source.slots(); slot = source.next(slot + 1, false)) {
             while (moved < budget) {
                 S preview = source.extract(slot, Math.min(64, budget - moved), true);
                 if (ops.count(preview) == 0 || !filter.test(preview)) break;
                 int wanted = Math.min(Math.min(ops.count(preview), ops.limit(preview)), budget - moved);
                 if (wanted <= 0) break;
-                S offered = ops.withCount(preview, wanted);
+                S offered = wanted == ops.count(preview) ? preview : ops.withCount(preview, wanted);
+                if (refusedOffer != null && wanted == ops.count(refusedOffer) && ops.same(offered, refusedOffer)) break;
                 S refused = insertAll(target, offered, ops, true);
                 int accepted = wanted - ops.count(refused);
-                if (accepted <= 0 || accepted > wanted) break;
+                if (accepted <= 0 || accepted > wanted) {
+                    if (source.stableSource() && accepted == 0) refusedOffer = offered;
+                    break;
+                }
+                refusedOffer = null;
                 S actual = source.extract(slot, accepted, false);
                 int taken = ops.count(actual);
                 if (taken <= 0) break;

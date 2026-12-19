@@ -7,7 +7,12 @@ import net.neoforged.neoforge.items.IItemHandler;
 
 public final class ItemTransfers {
     private ItemTransfers() {}
+    static final Predicate<ItemStack> ANY = s -> true;
     private record Port(IItemHandler handler) implements SafeTransfer.Port<ItemStack> {
+        public boolean stableSource() { return handler instanceof PipeBuffer; }
+        public int next(int start, boolean input) {
+            return handler instanceof PipeBuffer pipe ? pipe.next(start, input) : start;
+        }
         public int slots() { return handler.getSlots(); }
         public ItemStack extract(int slot, int count, boolean simulate) { return handler.extractItem(slot,count,simulate); }
         public ItemStack insert(int slot, ItemStack stack, boolean simulate) { return handler.insertItem(slot,stack,simulate); }
@@ -21,6 +26,18 @@ public final class ItemTransfers {
     public static int move(IItemHandler source, IItemHandler target, int budget,
                            Predicate<ItemStack> filter, Consumer<ItemStack> overflow) {
         if (source == null || target == null || source == target || budget <= 0) return 0;
-        return SafeTransfer.move(new Port(source),new Port(target),budget,OPS,filter,overflow);
+        PipeBuffer from = source instanceof PipeBuffer b ? b : null;
+        PipeBuffer to = target instanceof PipeBuffer b ? b : null;
+        if ((from != null && from.empty()) || (to != null && to.full())) return 0;
+        if (from != null) from.begin();
+        if (to != null) to.begin();
+        try {
+            if (from != null && to != null && from.indexed() && to.indexed())
+                return from.send(to, budget, filter);
+            return SafeTransfer.move(new Port(source), new Port(target), budget, OPS, filter, overflow);
+        } finally {
+            try { if (to != null) to.end(); }
+            finally { if (from != null) from.end(); }
+        }
     }
 }

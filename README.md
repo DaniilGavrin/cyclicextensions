@@ -14,7 +14,7 @@ Gradle resolves the two original mods via Modrinth. They are not included in the
 
 ## Development
 
-On Windows:
+Install JDK 21 locally. The wrapper uses Gradle 8.14.3 and ModDevGradle 2.0.151 with official mappings. On Windows run
 
 ```powershell
 .\gradlew.bat build
@@ -65,4 +65,26 @@ Ordinary Cyclic Item Cables use normal-size stacks and retain their original per
 
 The crafter runs up to 8 successful ordinary crafts per tick with intervalTicks=1, charges the stock FE cost each time and uses the original recipe/result/output logic. Special recipes, recipes without declared ingredients and recipes with crafting remainders retain stock timing. Recipe lookup is reused only within the same tick; no persistent recipe cache. For the accelerated path, all ingredient debits are planned before mutating the input, matching the template's item and components, ignoring empty template cells, avoiding the stock failed-craft rollback and allowing completely full input inventories. Initial persisted timers may take up to 40 ticks to expire. Set enabled=false to restore stock crafter behavior.
 
-512 items/tick = 10,240 items/s theoretical per face at 20 TPS, not a measured network rate. Actual rates depend on buffers, recipes, adjacent inventories and the server tick budget. `verifyPipeTransfer` is part of Gradle check; full game integration and throughput need testing. Back up the world before replacing the JAR.
+512 items/tick = 10,240 items/s theoretical per face at 20 TPS, not a measured network rate. Actual rates depend on buffers, recipes, adjacent inventories and the server tick budget. `verifyPipeTransfer` runs as part of Gradle check. Back up the world before replacing the JAR.
+
+## Item pipe performance in 0.3.0
+
+Stop Minecraft and replace the old Cyclic Extensions JAR. Keep Cyclic and FLIB installed. No world conversion or config reset is needed.
+
+Each pipe indexes occupied and writable slots and reuses local routing data. Idle pipes without extraction skip neighbor lookups. Transfers batch change notifications per buffer. Full stacks can move directly between pipe buffers, including swapping an entire eligible batch into an empty buffer. External inventories still use simulated insertion and remainder recovery. No worker thread touches world state.
+
+Run `/cyclicpipes profile` with permission level 2 to measure 600 complete server ticks across all dimensions. The result appears automatically. Use `/cyclicpipes stats` to check progress or see the last result. Times include synchronous inventory work inside item routing. Each intermediate hop counts the items again. External delivery counts accepted items, including those later re-extracted. Attempts without transfer count output calls moving zero items.
+
+### Reproducing the benchmark
+
+Run `./gradlew -PpipeTests runGameTestServer` in a fresh development run directory with default pipe settings. Run `./gradlew clean build` without the flag to package the mod. To reproduce the baseline, use the same test harness with only PipeBench.java and the 0.2.0 production sources at 7c1371e.
+
+The test calls 12 connected Cyclic server tick handlers in order within one game tick. Each trial averages 700 steps per pipe. Two warmups precede seven measured trials in each of two JVMs per version. The table shows pooled medians in ns per pipe per step. Feeding the first buffer and clearing the output barrel happen outside the timed interval.
+
+| Scenario | 0.2.0 | 0.3.0 |
+| --- | ---: | ---: |
+| Idle without extraction | 1636.5 | 124.5 |
+| Delivering 512 logs per step | 6884 | 2058.5 |
+| Full line and full barrel | 6056.5 | 381.5 |
+
+These figures isolate routing. World tick order, extraction, external storage and other mods affect live performance. Other GameTests exercise filters, concurrent inputs sharing one output budget, disconnection, removal, NBT resizing and randomized slot comparisons.

@@ -11,6 +11,8 @@ public final class HarvesterConfig {
     public static final ModConfigSpec.IntValue EXTRACTION_RATE;
     public static final ModConfigSpec.IntValue TRANSFER_RATE;
     public static final ModConfigSpec.IntValue BUFFER_SLOTS;
+    public static final ModConfigSpec.IntValue IDLE_POLL;
+    public static final ModConfigSpec.IntValue POT_POLL;
     public static final ModConfigSpec.BooleanValue CRAFTER_ENABLED;
     public static final ModConfigSpec.IntValue CRAFT_INTERVAL;
     public static final ModConfigSpec.IntValue CRAFTS_PER_TICK;
@@ -32,6 +34,10 @@ public final class HarvesterConfig {
                 .defineInRange("transferRate", 512, 1, 4096);
         BUFFER_SLOTS = builder.comment("Normal-sized stack slots per face. Occupied slots are never discarded when reducing this value.")
                 .defineInRange("bufferSlots", 16, 1, 64);
+        IDLE_POLL = builder.comment("Maximum ticks between empty source checks. 1 checks every tick. Try 16 for large passive farms. Active flow stays at full speed.")
+                .defineInRange("idlePollTicks", 1, 1, 64);
+        POT_POLL = builder.comment("Safety polling interval for a single Botany Pots source above the pipe. Harvest and storage changes wake it immediately. 1 disables sleep.")
+                .defineInRange("potIdlePollTicks", 64, 1, 200);
         builder.pop();
         builder.push("crafter");
         CRAFTER_ENABLED = builder.comment("Accelerate ordinary recipes with no crafting remainders. False restores stock timing.")

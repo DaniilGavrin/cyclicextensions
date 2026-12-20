@@ -1,0 +1,9 @@
+{
+  "parent": "cyclic:potions/double_effects",
+  "criteria": {
+    "phasing": {
+      "trigger": "minecraft:effects_changed",
+      "conditions": { "effects": { "cyclic:noclip": {} } }
+    }
+  }
+}

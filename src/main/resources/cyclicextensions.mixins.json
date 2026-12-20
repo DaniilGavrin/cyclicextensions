@@ -5,11 +5,13 @@
   "compatibilityLevel": "JAVA_21",
   "mixins": [
     "TileHarvesterMixin",
+    "PotStorageMixin",
+    "PotHarvestMixin",
     "TileCableBaseMixin",
     "BlockCableItemMixin",
     "TileCrafterMixin"
   ],
-  "client": [],
+  "client": ["PipeRendererMixin"],
   "injectors": {
     "defaultRequire": 1
   },

@@ -175,3 +175,11 @@ tasks.named('check') { dependsOn tasks.named('verifyPipeTransfer') }
 if (providers.gradleProperty("pipeTests").isPresent()) {
     sourceSets.main.java.srcDir "src/gametest/java"
 }
+
+if (providers.gradleProperty("pipeClientChecks").isPresent()) {
+    sourceSets.main.java.srcDir "src/clienttest/java"
+}
+
+if (providers.gradleProperty("pipeStress").isPresent()) {
+    sourceSets.main.java.srcDir "src/stress/java"
+}

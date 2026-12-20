@@ -14,7 +14,7 @@ public final class PipeMetrics {
     private PipeMetrics() {}
     private static final long[] nanos = new long[600];
     private static int tick = -1;
-    private static long calls, pulled, hops, delivered, refused;
+    private static long calls, pulled, hops, delivered, refused, idle, lookups, started, elapsed, skipped;
     private static CommandSourceStack observer;
     private static String last = "Сначала запусти /cyclicpipes profile";
 
@@ -38,12 +38,15 @@ public final class PipeMetrics {
         NeoForge.EVENT_BUS.addListener((ServerTickEvent.Pre e) -> {
             if (observer != null && tick < 0) {
                 Arrays.fill(nanos, 0);
-                calls = pulled = hops = delivered = refused = 0;
+                calls = pulled = hops = delivered = refused = elapsed = idle = lookups = skipped = 0;
                 tick = 0;
             }
+            if (tick >= 0) started = System.nanoTime();
         });
         NeoForge.EVENT_BUS.addListener((ServerTickEvent.Post e) -> {
-            if (tick >= 0 && ++tick == nanos.length) {
+            if (tick < 0) return;
+            elapsed += System.nanoTime() - started;
+            if (++tick == nanos.length) {
                 tick = -1;
                 Arrays.sort(nanos);
                 last = String.format(Locale.ROOT,
@@ -51,6 +54,9 @@ public final class PipeMetrics {
                     "Извлечено %d | между трубами %d | во внешние приёмники %d | попыток без переноса %d",
                     calls/600.0, Arrays.stream(nanos).average().orElse(0)/1e6, nanos[569]/1e6, nanos[599]/1e6,
                     pulled, hops, delivered, refused);
+                last += String.format(Locale.ROOT,
+                    "\nАктивная маршрутизация %.3f%% тика | холостых %d | из них спящих %d | запросов к миру %d",
+                    100.0 * Arrays.stream(nanos).sum() / Math.max(1L, elapsed), idle, skipped, lookups);
                 var target = observer;
                 observer = null;
                 target.sendSuccess(() -> Component.literal(last), false);
@@ -63,6 +69,11 @@ public final class PipeMetrics {
         });
     }
 
+    static void idle() { if (tick >= 0) idle++; }
+    static void lookup() { if (tick >= 0) lookups++; }
+    public static void sleeping() {
+        if (tick >= 0) { calls++; idle++; skipped++; }
+    }
     static long start() { return tick < 0 ? 0 : System.nanoTime(); }
     static void finish(long start) { nanos[tick] += System.nanoTime() - start; calls++; }
     static void pulled(int count) { if (tick >= 0) pulled += count; }

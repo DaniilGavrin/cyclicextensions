@@ -15,8 +15,10 @@ public abstract class BlockCableItemMixin {
     @Inject(method = "onRemove", at = @At("HEAD"), remap = false)
     private void cyclicextensions$dropAll(BlockState oldState, Level level, BlockPos pos,
                                           BlockState newState, boolean moving, CallbackInfo ci) {
-        if (!level.isClientSide && oldState.getBlock() != newState.getBlock()
-            && level.getBlockEntity(pos) instanceof PipeAccess access) {
+        if (level.isClientSide) return;
+        if (oldState.getBlock() == newState.getBlock()) {
+            if (oldState != newState) level.invalidateCapabilities(pos);
+        } else if (level.getBlockEntity(pos) instanceof PipeAccess access) {
             access.cyclicextensions$dropBuffers();
         }
     }

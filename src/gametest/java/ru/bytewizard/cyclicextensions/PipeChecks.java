@@ -69,7 +69,7 @@ public class PipeChecks {
                 (i<m ? refA : refB).setStackInSlot(i<m ? i : i-m,s.copy());
             }
             int budget=1+r.nextInt(1024);
-            Predicate<ItemStack> filter = r.nextBoolean() ? s->true : s->s.is(Items.OAK_LOG);
+            Predicate<ItemStack> filter = r.nextBoolean() ? ItemTransfers.ANY : s->s.is(Items.OAK_LOG);
             int expected = ItemTransfers.move(refA,refB,budget,filter,s->{throw new AssertionError();});
             int actual = ItemTransfers.move(a,b,budget,filter,s->{throw new AssertionError();});
             h.assertTrue(expected==actual,"Budget mismatch "+trial);
@@ -130,6 +130,11 @@ public class PipeChecks {
         if (!FilterCardItem.filterAllowsExtract(card,Items.APPLE.getDefaultInstance())) FilterCardItem.toggleFilterType(card);
         h.assertTrue(!FilterCardItem.filterAllowsExtract(card,Items.OAK_LOG.getDefaultInstance()),"Filter setup");
         tile.itemFilter.setStackInSlot(0,card);
+        var push = tile.getItemHandler(Direction.WEST);
+        for (boolean simulate : new boolean[]{true, false})
+            h.assertTrue(push.insertItem(0,new ItemStack(Items.OAK_LOG,32),simulate).getCount() == 32,
+                    "Direct push bypassed extraction filter");
+        h.assertTrue(push.insertItem(0,new ItemStack(Items.APPLE,1),true).isEmpty(), "Allowed push rejected");
         west.setItem(0,new ItemStack(Items.OAK_LOG,32));
         west.setItem(1,new ItemStack(Items.APPLE,8));
         step(tile);
@@ -152,14 +157,75 @@ public class PipeChecks {
         level.setBlock(pos, tile.getBlockState().setValue(CableBase.WEST,EnumConnectType.CABLE),2);
         step(tile);
         var input = tile.getItemHandler(Direction.WEST);
-        input.insertItem(0,new ItemStack(Items.OAK_LOG,37),false);
+        ((PipeBuffer)input).setStackInSlot(0,new ItemStack(Items.OAK_LOG,137));
         input.insertItem(15,new ItemStack(Items.OAK_LOG,12),false);
         level.setBlock(pos, tile.getBlockState().setValue(CableBase.WEST,EnumConnectType.BLOCKED),2);
         h.setBlock(POS,Blocks.AIR);
         int logs = level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,
                 new net.minecraft.world.phys.AABB(pos).inflate(0.25)).stream()
             .map(e -> e.getItem()).filter(s -> s.is(Items.OAK_LOG)).mapToInt(ItemStack::getCount).sum();
-        h.assertTrue(logs == 49, "Expected 49 logs dropped, got " + logs);
+        h.assertTrue(logs == 149, "Expected 149 logs dropped, got " + logs);
+        h.succeed();
+    }
+
+    @GameTest(template="village/plains/plains_lamp_1", batch="checks")
+    public static void packed(GameTestHelper h) {
+        var owner = pipe(h);
+        var a = new PipeBuffer(owner);
+        var b = new PipeBuffer(owner);
+        a.setSize(64);
+        b.setSize(64);
+        for (int i = 0; i < 64; i++) a.insertItem(i, new ItemStack(Items.OAK_LOG, 64), false);
+        for (int i = 0; i < 25000; i++) {
+            int moved = ItemTransfers.move(a, b, 4096, ItemTransfers.ANY, s -> { throw new AssertionError(); });
+            h.assertTrue(moved == 4096 && a.empty() && b.full(), "64-slot prefix accounting");
+            var tmp = a;
+            a = b;
+            b = tmp;
+        }
+        a.extractItem(63, 63, false);
+        h.assertTrue(ItemTransfers.move(a,b,4096,ItemTransfers.ANY,s -> { throw new AssertionError(); }) == 4033,
+                "Stale count after partial extraction");
+        h.assertTrue(b.getStackInSlot(63).getCount() == 1 && a.empty(), "Partial tail");
+        b.setStackInSlot(0, new ItemStack(Items.ENDER_PEARL, 28));
+        h.assertTrue(ItemTransfers.move(b,a,27,ItemTransfers.ANY,s -> { throw new AssertionError(); }) == 27
+                && a.getStackInSlot(0).getCount() == 16 && a.getStackInSlot(1).getCount() == 11
+                && b.getStackInSlot(0).getCount() == 1, "Oversize legacy stack");
+        h.succeed();
+    }
+
+    @GameTest(template="village/plains/plains_lamp_1", batch="checks")
+    public static void ring(GameTestHelper h) {
+        var level = h.getLevel();
+        var p = h.absolutePos(POS);
+        var state = BuiltInRegistries.BLOCK.get(ResourceLocation.parse("cyclic:item_pipe")).defaultBlockState();
+        for (var side : Direction.values())
+            state = state.setValue(CableBase.FACING_TO_PROPERTY_MAP.get(side),
+                    side.getAxis().isVertical() ? EnumConnectType.BLOCKED : EnumConnectType.INVENTORY);
+        BlockPos[] positions = {p, p.east(), p.east().south(), p.south()};
+        TileCableItem[] pipes = new TileCableItem[4];
+        for (int i = 0; i < 4; i++) {
+            level.setBlock(positions[i], state, 18);
+            pipes[i] = (TileCableItem)level.getBlockEntity(positions[i]);
+        }
+        var input = pipes[0].getItemHandler(Direction.WEST);
+        input.insertItem(0, new ItemStack(Items.APPLE, 13), false);
+        for (int i = 0; i < 10; i++) PipeBench.step(pipes);
+        h.assertTrue(input.getStackInSlot(0).getCount() == 13, "Circulation in a closed ring");
+        var sink = positions[2].east();
+        for (int pass = 0; pass < 2; pass++) {
+            level.setBlock(sink, Blocks.BARREL.defaultBlockState(), 18);
+            BarrelBlockEntity out = (BarrelBlockEntity)level.getBlockEntity(sink);
+            for (int i = 0; i < 4; i++) PipeBench.step(pipes);
+            h.assertTrue(out.countItem(Items.APPLE) == 13 && input.getStackInSlot(0).isEmpty(), "Replaced sink");
+            out.clearContent();
+            level.setBlock(sink, Blocks.AIR.defaultBlockState(), 18);
+            if (pass == 0) {
+                input.insertItem(0, new ItemStack(Items.APPLE, 13), false);
+                PipeBench.step(pipes);
+                h.assertTrue(input.getStackInSlot(0).getCount() == 13, "Invalidated sink still used");
+            }
+        }
         h.succeed();
     }
 }

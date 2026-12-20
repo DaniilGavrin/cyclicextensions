@@ -7,7 +7,7 @@ import net.neoforged.neoforge.items.IItemHandler;
 
 public final class ItemTransfers {
     private ItemTransfers() {}
-    static final Predicate<ItemStack> ANY = s -> true;
+    public static final Predicate<ItemStack> ANY = s -> true;
     private record Port(IItemHandler handler) implements SafeTransfer.Port<ItemStack> {
         public boolean stableSource() { return handler instanceof PipeBuffer; }
         public int next(int start, boolean input) {
